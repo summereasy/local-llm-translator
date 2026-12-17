@@ -1,5 +1,10 @@
 import { loadSettings, type LocalTranslatorSettings } from "./shared/settings";
 import {
+  buildOriginModifierRule,
+  ORIGIN_MODIFIER_RULE_ID,
+  parseTargetOrigin
+} from "./shared/originRule";
+import {
   backendCompatibilityError,
   presetSupportsBatchPrompt,
   resolveChatTemplateKwargs,
@@ -17,6 +22,67 @@ import {
   type TranslateTextResponse,
   type TranslateTextsResponse
 } from "./shared/messages";
+
+let syncedOrigin: string | null | undefined;
+let originSyncInFlight: Promise<void> | null = null;
+
+async function syncOriginRule(baseUrl: string): Promise<void> {
+  if (!chrome.declarativeNetRequest?.updateDynamicRules) {
+    return;
+  }
+  const targetOrigin = parseTargetOrigin(baseUrl);
+  const rule = buildOriginModifierRule(baseUrl, chrome.runtime.id);
+  await chrome.declarativeNetRequest.updateDynamicRules({
+    removeRuleIds: [ORIGIN_MODIFIER_RULE_ID],
+    addRules: rule ? [rule] : []
+  });
+  syncedOrigin = targetOrigin;
+}
+
+async function ensureOriginRuleSynced(baseUrl: string): Promise<void> {
+  const targetOrigin = parseTargetOrigin(baseUrl);
+  if (syncedOrigin === targetOrigin && !originSyncInFlight) {
+    return;
+  }
+  const previous = originSyncInFlight;
+  const task = (async () => {
+    if (previous) {
+      await previous.catch(() => undefined);
+    }
+    if (syncedOrigin === targetOrigin) {
+      return;
+    }
+    await syncOriginRule(baseUrl);
+  })();
+  originSyncInFlight = task;
+  try {
+    await task;
+  } finally {
+    if (originSyncInFlight === task) {
+      originSyncInFlight = null;
+    }
+  }
+}
+
+function syncOriginRuleFromSettings(): void {
+  void loadSettings()
+    .then((settings) => ensureOriginRuleSynced(settings.baseUrl))
+    .catch(() => undefined);
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  syncOriginRuleFromSettings();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  syncOriginRuleFromSettings();
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === "sync" && changes["localTranslator.settings"]) {
+    syncOriginRuleFromSettings();
+  }
+});
 
 chrome.commands.onCommand.addListener((command) => {
   if (command === "toggle-page-translation") {
@@ -98,6 +164,7 @@ async function handleStreamTranslate(
   }
   try {
     const settings = await loadSettings();
+    await ensureOriginRuleSynced(settings.baseUrl);
     if (settings.backendKind !== "openai-compatible") {
       throw new Error("Ollama 后端不支持流式,请关闭极速模式。");
     }
@@ -201,6 +268,7 @@ async function translateText(text: string): Promise<string> {
 
 async function translateTexts(texts: string[]): Promise<string[]> {
   const settings = await loadSettings();
+  await ensureOriginRuleSynced(settings.baseUrl);
   const inputs = texts.map((text) => text.trim()).filter(Boolean);
   if (inputs.length === 0) {
     return [];

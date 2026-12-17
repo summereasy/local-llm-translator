@@ -35,7 +35,6 @@ if (!result.success) {
 
 await Promise.all([
   copy(join(root, "public/manifest.json"), join(dist, "manifest.json")),
-  copy(join(root, "public/rules/request_modifier_rule.json"), join(dist, "rules/request_modifier_rule.json")),
   copy(join(root, "public/icon/16.png"), join(dist, "icon/16.png")),
   copy(join(root, "public/icon/32.png"), join(dist, "icon/32.png")),
   copy(join(root, "public/icon/48.png"), join(dist, "icon/48.png")),

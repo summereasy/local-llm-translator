@@ -3,7 +3,7 @@
   "name": "Local LLM Translator",
   "short_name": "Local LLM Translator",
   "description": "Translate pages and selections through a local or self-hosted LLM endpoint.",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "action": {
     "default_icon": {
       "16": "icon/16.png",
@@ -41,15 +41,6 @@
       "run_at": "document_idle"
     }
   ],
-  "declarative_net_request": {
-    "rule_resources": [
-      {
-        "id": "local_llm_ruleset",
-        "enabled": true,
-        "path": "rules/request_modifier_rule.json"
-      }
-    ]
-  },
   "host_permissions": ["http://*/*", "https://*/*"],
   "icons": {
     "16": "icon/16.png",
